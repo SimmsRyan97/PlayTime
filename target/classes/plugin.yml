@@ -6,6 +6,9 @@ author: WhiteIverson97
 description: A plugin that saves playtime and gives rewards based on total playtime
 website: "https://www.spigotmc.org/resources/playtime.120015/"
 softdepend: [PlaceholderAPI, EssentialsX, DiscordSRV, Vault]
+libraries:
+  - com.mysql:mysql-connector-j:8.0.33
+  - org.xerial:sqlite-jdbc:3.42.0.0
 
 commands:
   pt:

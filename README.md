@@ -3,6 +3,11 @@
 Welcome to **PlayTime**!
 PlayTime is designed for Minecraft servers, allowing users to effortlessly track their playtime. Not only can players check their own playtime, but they can also see the playtime of other users.
 
+## Requirements
+
+- Java 25 and a Spigot or Paper server that supports Java 25 and plugin libraries.
+- Maven is required to build the plugin.
+
 ## Features
 
 ### 📊 User Playtime Tracking
@@ -36,8 +41,7 @@ PlayTime is designed for Minecraft servers, allowing users to effortlessly track
 
 ### 🗄️ Database Support
 
-- **MySQL**: Download MySQL driver: [mysql-connector-j-8.0.33.jar](https://repo1.maven.org/maven2/com/mysql/mysql-connector-j/8.0.33/mysql-connector-j-8.0.33.jar) and place in your plugins folder.
-- **SQLite**: Download SQLite driver: [sqlite-jdbc-3.42.0.0.jar](https://repo1.maven.org/maven2/org/xerial/sqlite-jdbc/3.42.0.0/sqlite-jdbc-3.42.0.0.jar) and place in your plugins folder.
+The server loads the MySQL and SQLite drivers declared in `plugin.yml` from Maven Central. It needs access to the repository when those libraries are not already cached.
 
 ## Bug Reporting and Suggestions
 

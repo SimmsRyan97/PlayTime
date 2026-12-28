@@ -24,7 +24,6 @@ import com.whiteiverson.minecraft.playtime_plugin.Rewards.RewardsHandler;
 import com.whiteiverson.minecraft.playtime_plugin.Utilities.ColorUtil;
 import com.whiteiverson.minecraft.playtime_plugin.Utilities.PlaceHolder;
 import com.whiteiverson.minecraft.playtime_plugin.Utilities.Translator;
-import com.whiteiverson.minecraft.playtime_plugin.Utilities.LibraryLoader;
 import org.jetbrains.annotations.NotNull;
 
 public class Main extends JavaPlugin {
@@ -61,10 +60,6 @@ public class Main extends JavaPlugin {
 
         // Output loading message
         getLogger().info(translator.getTranslation("plugin.loading", null));
-
-        // Load database libraries before initializing DatabaseManager
-        LibraryLoader libraryLoader = new LibraryLoader(getDataFolder(), getLogger());
-        libraryLoader.loadDependencies();
 
         // Initialise DatabaseManager and UserDataManager
         databaseManager = new DatabaseManager(getConfig(), getLogger(), getDataFolder());

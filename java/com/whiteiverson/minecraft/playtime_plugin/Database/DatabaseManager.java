@@ -42,9 +42,7 @@ public class DatabaseManager {
                 } catch (ClassNotFoundException e) {
                     logger.severe("===========================================");
                     logger.severe("MySQL driver not found!");
-                    logger.severe("Download: https://repo1.maven.org/maven2/com/mysql/mysql-connector-j/8.0.33/mysql-connector-j-8.0.33.jar");
-                    logger.severe("Place it in: plugins/ folder");
-                    logger.severe("Then restart the server.");
+                    logger.severe("Check that the server supports plugin libraries and can resolve dependencies from Maven Central.");
                     logger.severe("===========================================");
                     throw new SQLException("MySQL driver not found", e);
                 }
@@ -80,9 +78,7 @@ public class DatabaseManager {
                 } catch (ClassNotFoundException e) {
                     logger.severe("===========================================");
                     logger.severe("SQLite driver not found!");
-                    logger.severe("Download: https://repo1.maven.org/maven2/org/xerial/sqlite-jdbc/3.42.0.0/sqlite-jdbc-3.42.0.0.jar");
-                    logger.severe("Place it in: plugins/ folder");
-                    logger.severe("Then restart the server.");
+                    logger.severe("Check that the server supports plugin libraries and can resolve dependencies from Maven Central.");
                     logger.severe("===========================================");
                     throw new SQLException("SQLite driver not found", e);
                 }
