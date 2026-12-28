@@ -12,4 +12,3 @@ com\whiteiverson\minecraft\playtime_plugin\Commands\PlayTimeCommand.class
 com\whiteiverson\minecraft\playtime_plugin\Main.class
 com\whiteiverson\minecraft\playtime_plugin\Utilities\ColorUtil.class
 com\whiteiverson\minecraft\playtime_plugin\Rewards\Rewards.class
-com\whiteiverson\minecraft\playtime_plugin\Utilities\LibraryLoader.class
