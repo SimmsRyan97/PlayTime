@@ -39,8 +39,12 @@ PlayTime is designed for Minecraft servers, allowing users to effortlessly track
 Flat-file storage is the default. To use a database, set `database.enabled: true` and
 select `MySQL` or `SQLite` in `plugins/PlayTime/config.yml`. Configure the MySQL
 credentials and database name, or the SQLite file name, then restart the server.
-The plugin includes both JDBC drivers; no separate downloads or server JVM flags
-are required.
+Database drivers are loaded only when database storage is enabled. PlayTime
+first uses a driver available to the plugin from the server (Paper includes
+SQLite). If the selected driver is unavailable, PlayTime downloads that driver
+from Maven Central into `plugins/PlayTime/lib` and verifies its checksum. Later
+starts reuse the verified file, so an internet connection is only needed for
+the initial download or to replace an invalid cache.
 
 Database and flat-file records are separate and are not automatically migrated.
 Back up and transfer existing data yourself before switching. If the database

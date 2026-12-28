@@ -16,12 +16,18 @@ public class DatabaseManager {
     private final FileConfiguration config;
     private final Logger logger;
     private final File dataFolder;
+    private final JdbcDriverLoader driverLoader;
     private String dbType;
 
     public DatabaseManager(FileConfiguration config, Logger logger, File dataFolder) {
+        this(config, logger, dataFolder, new JdbcDriverLoader(dataFolder.toPath(), logger));
+    }
+
+    DatabaseManager(FileConfiguration config, Logger logger, File dataFolder, JdbcDriverLoader driverLoader) {
         this.config = config;
         this.logger = logger;
         this.dataFolder = dataFolder;
+        this.driverLoader = driverLoader;
     }
 
     public void connect() throws SQLException {
@@ -56,7 +62,9 @@ public class DatabaseManager {
         }
 
         try {
-            pool.setDriverClassName("sqlite".equals(dbType) ? "org.sqlite.JDBC" : "com.mysql.cj.jdbc.Driver");
+            String jdbcUrl = pool.getJdbcUrl();
+            pool.setJdbcUrl(null);
+            pool.setDataSource(new JdbcDataSource(driverLoader.load(dbType), jdbcUrl));
             dataSource = new HikariDataSource(pool);
             try (Connection connection = dataSource.getConnection()) {
                 createTables(connection);
@@ -112,5 +120,6 @@ public class DatabaseManager {
             dataSource.close();
             dataSource = null;
         }
+        driverLoader.close();
     }
 }

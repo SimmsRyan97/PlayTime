@@ -6,10 +6,17 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
+import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.sql.Connection;
+import java.sql.Driver;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.UUID;
+import java.util.Properties;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
 
 import static org.junit.Assert.*;
@@ -20,8 +27,110 @@ public class DatabaseManagerTest {
     public TemporaryFolder folder = new TemporaryFolder();
 
     @Test
-    public void mysqlDriverIsAvailable() throws Exception {
-        assertNotNull(Class.forName("com.mysql.cj.jdbc.Driver"));
+    public void disabledDatabaseDoesNotCreateDriverCache() throws Exception {
+        YamlConfiguration config = new YamlConfiguration();
+        DatabaseManager manager = new DatabaseManager(config, Logger.getAnonymousLogger(), folder.getRoot());
+        try {
+            manager.connect();
+            assertFalse(manager.isEnabled());
+            assertFalse(new File(folder.getRoot(), "lib").exists());
+        } finally {
+            manager.close();
+        }
+    }
+
+    @Test
+    public void availableServerDriverIsUsedWithoutCreatingCache() throws Exception {
+        JdbcDriverLoader loader = new JdbcDriverLoader(folder.getRoot().toPath(), Logger.getAnonymousLogger());
+        try {
+            Driver driver = loader.load("sqlite");
+            assertSame(Class.forName("org.sqlite.JDBC").getClassLoader(), driver.getClass().getClassLoader());
+            assertFalse(new File(folder.getRoot(), "lib").exists());
+        } finally {
+            loader.close();
+        }
+    }
+
+    @Test
+    public void datasourcePassesMysqlCredentialsAndTimeoutToDriver() throws Exception {
+        AtomicReference<Properties> captured = new AtomicReference<>();
+        Connection connection = (Connection) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{Connection.class}, (proxy, method, args) -> null);
+        Driver driver = (Driver) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{Driver.class}, (proxy, method, args) -> {
+                    if ("connect".equals(method.getName())) {
+                        captured.set((Properties) args[1]);
+                        return connection;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        JdbcDataSource source = new JdbcDataSource(driver, "jdbc:mysql://localhost/playtime");
+        source.setLoginTimeout(7);
+        assertSame(connection, source.getConnection("test-user", "test-password"));
+        assertEquals("test-user", captured.get().getProperty("user"));
+        assertEquals("test-password", captured.get().getProperty("password"));
+        assertEquals("7000", captured.get().getProperty("connectTimeout"));
+    }
+
+    @Test
+    public void cachedMysqlDriverLoadsWithoutSqlite() throws Exception {
+        cacheDriver("com.mysql.cj.jdbc.Driver", "mysql-connector-j-8.0.33.jar");
+        JdbcDriverLoader loader = isolatedLoader("com.mysql.");
+        try {
+            Driver driver = loader.load("mysql");
+            assertNotSame(Class.forName("com.mysql.cj.jdbc.Driver").getClassLoader(), driver.getClass().getClassLoader());
+            assertTrue(driver.acceptsURL("jdbc:mysql://localhost/playtime"));
+            assertFalse(new File(folder.getRoot(), "lib/sqlite-jdbc-3.42.0.0.jar").exists());
+        } finally {
+            loader.close();
+        }
+    }
+
+    @Test
+    public void cachedSqliteDriverSupportsDatabaseAndReconnects() throws Exception {
+        cacheDriver("org.sqlite.JDBC", "sqlite-jdbc-3.42.0.0.jar");
+        YamlConfiguration config = new YamlConfiguration();
+        config.set("database.enabled", true);
+        config.set("database.type", "SQLite");
+        config.set("database.sqlite.file", "cached.db");
+        DatabaseManager manager = new DatabaseManager(config, Logger.getAnonymousLogger(), folder.getRoot(),
+                isolatedLoader("org.sqlite."));
+        String uuid = UUID.randomUUID().toString();
+        try {
+            manager.connect();
+            exerciseUserData(manager, uuid);
+            manager.close();
+            manager.connect();
+            assertEquals(123.5, new UserDataManager(manager).getPlaytime(uuid), 0.001);
+            assertFalse(new File(folder.getRoot(), "lib/mysql-connector-j-8.0.33.jar").exists());
+        } finally {
+            manager.close();
+        }
+    }
+
+    @Test
+    public void downloadsOnlySelectedDriverAndReplacesInvalidCacheWhenEnabled() throws Exception {
+        assumeTrue("Set -Dplaytime.testDriverDownloads=true to test Maven Central downloads",
+                Boolean.getBoolean("playtime.testDriverDownloads"));
+        Path lib = folder.getRoot().toPath().resolve("lib");
+        Files.createDirectories(lib);
+        Path sqlite = lib.resolve("sqlite-jdbc-3.42.0.0.jar");
+        Files.write(sqlite, new byte[]{1, 2, 3});
+        JdbcDriverLoader sqliteLoader = isolatedLoader("org.sqlite.");
+        try {
+            assertTrue(sqliteLoader.load("sqlite").acceptsURL("jdbc:sqlite::memory:"));
+            assertTrue(Files.size(sqlite) > 1024);
+            assertFalse(Files.exists(lib.resolve("mysql-connector-j-8.0.33.jar")));
+        } finally {
+            sqliteLoader.close();
+        }
+        JdbcDriverLoader mysqlLoader = isolatedLoader("com.mysql.");
+        try {
+            assertTrue(mysqlLoader.load("mysql").acceptsURL("jdbc:mysql://localhost/playtime"));
+            assertTrue(Files.exists(lib.resolve("mysql-connector-j-8.0.33.jar")));
+        } finally {
+            mysqlLoader.close();
+        }
     }
 
     @Test
@@ -83,6 +192,25 @@ public class DatabaseManagerTest {
     }
 
     @Test
+    public void driverCacheFailureLeavesDatabaseDisabledForSession() throws Exception {
+        Files.write(folder.getRoot().toPath().resolve("lib"), new byte[]{1});
+        YamlConfiguration config = new YamlConfiguration();
+        config.set("database.enabled", true);
+        config.set("database.type", "SQLite");
+        DatabaseManager manager = new DatabaseManager(config, Logger.getAnonymousLogger(), folder.getRoot(),
+                isolatedLoader("org.sqlite."));
+        try {
+            manager.connect();
+            fail("A file in place of the driver directory should fail");
+        } catch (SQLException expected) {
+            assertFalse(manager.isEnabled());
+            assertTrue(config.getBoolean("database.enabled"));
+        } finally {
+            manager.close();
+        }
+    }
+
+    @Test
     public void mysqlPersistsUsersAndRewardsWhenTestDatabaseIsProvided() throws Exception {
         String host = System.getenv("PLAYTIME_TEST_MYSQL_HOST");
         assumeTrue("Set PLAYTIME_TEST_MYSQL_HOST and database credentials to run MySQL integration test", host != null);
@@ -128,5 +256,26 @@ public class DatabaseManagerTest {
         assertEquals(8.5, users.getAfkTime(uuid), 0.001);
         assertEquals(Boolean.TRUE, users.getRewards(uuid).get("First reward"));
         assertTrue(users.getAllUserUUIDs().contains(uuid));
+    }
+
+    private void cacheDriver(String className, String fileName) throws Exception {
+        Path lib = folder.getRoot().toPath().resolve("lib");
+        Files.createDirectories(lib);
+        Path source = new File(Class.forName(className, false, getClass().getClassLoader())
+                .getProtectionDomain().getCodeSource().getLocation().toURI()).toPath();
+        Files.copy(source, lib.resolve(fileName), StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private JdbcDriverLoader isolatedLoader(String hiddenPrefix) {
+        ClassLoader parent = new ClassLoader(getClass().getClassLoader()) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (name.startsWith(hiddenPrefix)) {
+                    throw new ClassNotFoundException(name);
+                }
+                return super.loadClass(name, resolve);
+            }
+        };
+        return new JdbcDriverLoader(folder.getRoot().toPath(), Logger.getAnonymousLogger(), parent);
     }
 }
