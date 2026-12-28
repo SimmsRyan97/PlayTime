@@ -136,7 +136,7 @@ public class PlayTimeTopCommand implements CommandExecutor {
             }
 
             return Arrays.stream(Bukkit.getOfflinePlayers())
-                    .map(OfflinePlayer::getUniqueId)
+                    .map(player -> Objects.requireNonNull(player).getUniqueId())
                     .filter(uuid -> new File(dataFolder, uuid + ".yml").exists())
                     .filter(uuid -> main.getUserHandler().getPlaytime(uuid) > 0)
                     .sorted(Comparator.comparingDouble(main.getUserHandler()::getPlaytime).reversed())

@@ -24,7 +24,6 @@ import com.whiteiverson.minecraft.playtime_plugin.Rewards.RewardsHandler;
 import com.whiteiverson.minecraft.playtime_plugin.Utilities.ColorUtil;
 import com.whiteiverson.minecraft.playtime_plugin.Utilities.PlaceHolder;
 import com.whiteiverson.minecraft.playtime_plugin.Utilities.Translator;
-import com.whiteiverson.minecraft.playtime_plugin.Utilities.LibraryLoader;
 import org.jetbrains.annotations.NotNull;
 
 public class Main extends JavaPlugin {
@@ -62,10 +61,6 @@ public class Main extends JavaPlugin {
         // Output loading message
         getLogger().info(translator.getTranslation("plugin.loading", null));
 
-        // Load database libraries before initializing DatabaseManager
-        LibraryLoader libraryLoader = new LibraryLoader(getDataFolder(), getLogger());
-        libraryLoader.loadDependencies();
-
         // Initialise DatabaseManager and UserDataManager
         databaseManager = new DatabaseManager(getConfig(), getLogger(), getDataFolder());
 
@@ -73,33 +68,10 @@ public class Main extends JavaPlugin {
             try {
                 databaseManager.connect();
 
-                if (databaseManager.getConnection() != null && !databaseManager.getConnection().isClosed()) {
-                    userDataManager = new UserDataManager(databaseManager);
-                    getLogger().info("Database features enabled successfully.");
-                } else {
-                    getLogger().warning("Database connection is null or closed. Falling back to flat-file storage.");
-                    getConfig().set("database.enabled", false);
-                    saveConfig();
-                }
+                userDataManager = new UserDataManager(databaseManager);
+                getLogger().info("Database features enabled successfully.");
             } catch (SQLException e) {
-                getLogger().severe("Failed to connect to the database: " + e.getMessage());
-                getLogger().severe("Error type: " + e.getClass().getName());
-                getLogger().warning("Falling back to flat-file storage.");
-                getConfig().set("database.enabled", false);
-                saveConfig();
-
-                if (getConfig().getBoolean("logging.debug", false)) {
-                    e.printStackTrace();
-                }
-            } catch (Exception e) {
-                getLogger().severe("Unexpected error during database initialization: " + e.getMessage());
-                getLogger().warning("Falling back to flat-file storage.");
-                getConfig().set("database.enabled", false);
-                saveConfig();
-
-                if (getConfig().getBoolean("logging.debug", false)) {
-                    e.printStackTrace();
-                }
+                getLogger().log(java.util.logging.Level.SEVERE, "Database initialization failed; using flat-file storage for this session. Database and file data are separate.", e);
             }
         }
 
@@ -175,6 +147,7 @@ public class Main extends JavaPlugin {
 
     private void reloadPlugin() {
         reloadConfig(); // Reloads config.yml file
+        getLogger().info("Database configuration changes require a server restart.");
         userHandler.loadConfigValues(); // Reloads values in userHandler
         playTimeHandler.loadConfigValues(); // Reloads values in playTimeHandler
         translator.loadDefaultLanguage();

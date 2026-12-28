@@ -9,6 +9,7 @@ import java.io.FileReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.Reader;
+import java.util.Map;
 import java.util.UUID;
 
 import com.google.gson.JsonObject;
@@ -45,43 +46,37 @@ public class PlayTimeHandler {
     }
     
     public void processPlayers() {
-        // Check if database is misconfigured
-        if (main.getConfig().getBoolean("database.enabled", false) && main.getUserDataManager() == null) {
-            main.getLogger().severe("Database is enabled but UserDataManager is null! Disabling database features.");
-            main.getConfig().set("database.enabled", false);
-        }
-
         for (Player player : Bukkit.getOnlinePlayers()) {
             UUID uuid = player.getUniqueId();
 
-            // Load user data for the player
-            userHandler.loadUserData(uuid);
-            
-            // Check if user data was successfully loaded
-            if (userHandler.getUserData(uuid, "playtime") == null) {
-                continue; // Skip processing for this player
+            Map<String, Object> stats = userHandler.getPlayerStats(uuid);
+            if (stats.isEmpty()) {
+                userHandler.loadUserData(uuid);
+                stats = userHandler.getPlayerStats(uuid);
+                if (stats.isEmpty()) {
+                    throw new IllegalStateException("Player data is missing after loading: " + uuid);
+                }
             }
 
             // Check if the stored username matches the current username
             String currentUsername = player.getName();
-            Object storedUsernameObj = userHandler.getUserData(uuid, "user"); // Get the stored username
+            Object storedUsernameObj = stats.get("username");
 
             // Ensure that the object is a String or default to the current username
             String storedUsername = (storedUsernameObj instanceof String) ? (String) storedUsernameObj : currentUsername;
 
             if (!storedUsername.equals(currentUsername)) {
                 // Username has changed, update it in the file
-                userHandler.setUserData(uuid, "user", currentUsername);
+                userHandler.setUserData(uuid, "username", currentUsername);
             }
 
             // Get play time from UserHandler
-            double playtime = userHandler.getUserConfigValue(uuid, "playtime", 0);
-            double afkTime = userHandler.getUserConfigValue(uuid, "afk-time", 0); // Retrieve afk-time
+            double playtime = ((Number) stats.get("playtime")).doubleValue();
+            double afkTime = ((Number) stats.get("afk-time")).doubleValue();
 
             // If the user has no recorded play time, retrieve it from world files
             if (playtime == 0 && player.hasPlayedBefore()) {
                 playtime = retrievePlaytimeFromWorldFiles(uuid);
-                userHandler.setUserData(uuid, "playtime", playtime); // Save the retrieved play time
             }
 
             // Increment play time and afk-time based on AFK status
@@ -98,8 +93,6 @@ public class PlayTimeHandler {
             // Process rewards for the player based on their updated play time
             main.getRewardsHandler().processPlayer(player);
             
-            // Save the updated user data
-            userHandler.saveUserData(uuid);
         }
     }
     

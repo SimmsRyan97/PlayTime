@@ -60,16 +60,8 @@ public class UserHandler implements Listener {
 
     public void loadUserData(UUID uuid) {
         if (useDatabaseStorage()) {
-            if (main.getUserDataManager() == null) {
-                // Database is enabled but UserDataManager is null - connection failed
-                main.getLogger().severe("Database is enabled but connection failed. Falling back to file storage for " + uuid);
-                // Force disable database for this session
-                main.getConfig().set("database.enabled", false);
-                loadUserDataFromFile(uuid);
-                return;
-            }
             loadUserDataFromDatabase(uuid);
-        } else {
+        } else if (!userConfigs.containsKey(uuid)) {
             loadUserDataFromFile(uuid);
         }
     }
@@ -82,23 +74,15 @@ public class UserHandler implements Listener {
                 // User doesn't exist in database, create new entry
                 Player player = Bukkit.getPlayer(uuid);
                 String username = player != null ? player.getName() : Bukkit.getOfflinePlayer(uuid).getName();
+                if (username == null) {
+                    throw new SQLException("Cannot create player record without a username: " + uuid);
+                }
                 String joinDate = setUserJoinDate(uuid);
 
                 main.getUserDataManager().saveUser(uuid.toString(), username, joinDate, 0.0, 0.0);
-
-                // Load rewards
-                FileConfiguration rewardsConfig = Translator.loadYamlWithBomHandlingStatic(rewardsFile);
-                if (rewardsConfig.contains("rewards")) {
-                    for (String reward : Objects.requireNonNull(rewardsConfig.getConfigurationSection("rewards")).getKeys(false)) {
-                        String rewardName = rewardsConfig.getString("rewards." + reward + ".name");
-                        main.getUserDataManager().updateReward(uuid.toString(), rewardName, false);
-                    }
-                }
             }
         } catch (SQLException e) {
-            if (main.getConfig().getBoolean("logging.debug", false)) {
-                main.getLogger().severe("Failed to load user data from database: " + e.getMessage());
-            }
+            throw new IllegalStateException("Failed to load database data for " + uuid, e);
         }
     }
 
@@ -146,8 +130,8 @@ public class UserHandler implements Listener {
         }
 
         loadRewardsForUser(userConfig);
-        saveUserData(uuid);
         userConfigs.put(uuid, userConfig);
+        saveUserData(uuid);
     }
 
     private void loadRewardsForUser(FileConfiguration userConfig) {
@@ -203,10 +187,7 @@ public class UserHandler implements Listener {
                 Map<String, Object> userData = main.getUserDataManager().loadUser(uuid.toString());
                 return (String) userData.getOrDefault("joined", "Unknown");
             } catch (SQLException e) {
-                if (main.getConfig().getBoolean("logging.debug", false)) {
-                    main.getLogger().severe("Failed to get join date from database: " + e.getMessage());
-                }
-                return "Unknown";
+                throw new IllegalStateException("Failed to get join date for " + uuid, e);
             }
         } else {
             FileConfiguration userConfig = userConfigs.get(uuid);
@@ -223,10 +204,7 @@ public class UserHandler implements Listener {
             try {
                 return main.getUserDataManager().getPlaytime(uuid.toString());
             } catch (SQLException e) {
-                if (main.getConfig().getBoolean("logging.debug", false)) {
-                    main.getLogger().severe("Failed to get playtime from database: " + e.getMessage());
-                }
-                return 0.0;
+                throw new IllegalStateException("Failed to get playtime for " + uuid, e);
             }
         } else {
             return getUserConfigValue(uuid, "playtime", 0.0);
@@ -238,10 +216,7 @@ public class UserHandler implements Listener {
             try {
                 return main.getUserDataManager().getAfkTime(uuid.toString());
             } catch (SQLException e) {
-                if (main.getConfig().getBoolean("logging.debug", false)) {
-                    main.getLogger().severe("Failed to get afk time from database: " + e.getMessage());
-                }
-                return 0.0;
+                throw new IllegalStateException("Failed to get AFK time for " + uuid, e);
             }
         } else {
             return getUserConfigValue(uuid, "afk-time", 0.0);
@@ -254,10 +229,7 @@ public class UserHandler implements Listener {
                 Map<String, Boolean> rewards = main.getUserDataManager().getRewards(uuid.toString());
                 return rewards.getOrDefault(rewardName, false);
             } catch (SQLException e) {
-                if (main.getConfig().getBoolean("logging.debug", false)) {
-                    main.getLogger().severe("Failed to get reward status from database: " + e.getMessage());
-                }
-                return false;
+                throw new IllegalStateException("Failed to get reward status for " + uuid, e);
             }
         } else {
             Object data = getUserData(uuid, "rewards.claimed." + rewardName);
@@ -271,10 +243,7 @@ public class UserHandler implements Listener {
                 Map<String, Object> userData = main.getUserDataManager().loadUser(uuid.toString());
                 return userData.get(key);
             } catch (SQLException e) {
-                if (main.getConfig().getBoolean("logging.debug", false)) {
-                    main.getLogger().severe("Failed to get user data from database: " + e.getMessage());
-                }
-                return null;
+                throw new IllegalStateException("Failed to get database data for " + uuid, e);
             }
         } else {
             FileConfiguration userConfig = userConfigs.get(uuid);
@@ -286,32 +255,40 @@ public class UserHandler implements Listener {
         }
     }
 
+    public Map<String, Object> getPlayerStats(UUID uuid) {
+        if (useDatabaseStorage()) {
+            try {
+                return main.getUserDataManager().loadUser(uuid.toString());
+            } catch (SQLException e) {
+                throw new IllegalStateException("Failed to get database data for " + uuid, e);
+            }
+        }
+        FileConfiguration userConfig = userConfigs.get(uuid);
+        if (userConfig == null) {
+            loadUserData(uuid);
+            userConfig = userConfigs.get(uuid);
+        }
+        if (userConfig == null) {
+            throw new IllegalStateException("Failed to load player file for " + uuid);
+        }
+        Map<String, Object> stats = new HashMap<>();
+        stats.put("username", userConfig.getString("username"));
+        stats.put("playtime", userConfig.getDouble("playtime", 0));
+        stats.put("afk-time", userConfig.getDouble("afk-time", 0));
+        return stats;
+    }
+
     public void setUserData(UUID uuid, String key, Object value) {
         if (useDatabaseStorage()) {
             try {
-                if (key.equals("playtime")) {
-                    Map<String, Object> userData = main.getUserDataManager().loadUser(uuid.toString());
-                    String username = (String) userData.getOrDefault("username", Bukkit.getOfflinePlayer(uuid).getName());
-                    String joinDate = (String) userData.getOrDefault("joined", setUserJoinDate(uuid));
-                    double afkTime = (double) userData.getOrDefault("afk-time", 0.0);
-
-                    main.getUserDataManager().saveUser(uuid.toString(), username, joinDate, (double) value, afkTime);
-                } else if (key.equals("afk-time")) {
-                    Map<String, Object> userData = main.getUserDataManager().loadUser(uuid.toString());
-                    String username = (String) userData.getOrDefault("username", Bukkit.getOfflinePlayer(uuid).getName());
-                    String joinDate = (String) userData.getOrDefault("joined", setUserJoinDate(uuid));
-                    double playtime = (double) userData.getOrDefault("playtime", 0.0);
-
-                    main.getUserDataManager().saveUser(uuid.toString(), username, joinDate, playtime, (double) value);
-                } else if (key.startsWith("rewards.claimed.")) {
+                if (key.startsWith("rewards.claimed.")) {
                     String rewardName = key.substring("rewards.claimed.".length());
                     main.getUserDataManager().updateReward(uuid.toString(), rewardName, (boolean) value);
+                } else {
+                    main.getUserDataManager().updateUserField(uuid.toString(), key, value);
                 }
             } catch (SQLException e) {
-                if (main.getConfig().getBoolean("logging.debug", false)) {
-                    main.getLogger().severe("Failed to set user data in database: " + e.getMessage());
-                    e.printStackTrace();
-                }
+                throw new IllegalStateException("Failed to update database data for " + uuid, e);
             }
         } else {
             FileConfiguration userConfig = userConfigs.get(uuid);
@@ -325,28 +302,8 @@ public class UserHandler implements Listener {
     }
 
     public void saveUserData(UUID uuid) {
-        if (useDatabaseStorage()) {
-            saveUserDataToDatabase(uuid);
-        } else {
+        if (!useDatabaseStorage()) {
             saveUserDataToFile(uuid);
-        }
-    }
-
-    private void saveUserDataToDatabase(UUID uuid) {
-        try {
-            Map<String, Object> userData = main.getUserDataManager().loadUser(uuid.toString());
-
-            Player player = Bukkit.getPlayer(uuid);
-            String username = player != null ? player.getName() : Bukkit.getOfflinePlayer(uuid).getName();
-            String joinDate = (String) userData.getOrDefault("joined", setUserJoinDate(uuid));
-            double playtime = getPlaytime(uuid);
-            double afkTime = getAfkTime(uuid);
-
-            main.getUserDataManager().saveUser(uuid.toString(), username, joinDate, playtime, afkTime);
-        } catch (SQLException e) {
-            if (main.getConfig().getBoolean("logging.debug", false)) {
-                main.getLogger().severe("Failed to save user data to database: " + e.getMessage());
-            }
         }
     }
 
@@ -366,9 +323,7 @@ public class UserHandler implements Listener {
         try {
             userConfig.save(userFile);
         } catch (IOException e) {
-            if (main.getConfig().getBoolean("logging.debug", false)) {
-                main.getLogger().severe("Failed to save user data to file: " + e.getMessage());
-            }
+            throw new IllegalStateException("Failed to save player file for " + uuid, e);
         }
     }
 
@@ -391,10 +346,7 @@ public class UserHandler implements Listener {
                 }
                 return def;
             } catch (SQLException e) {
-                if (main.getConfig().getBoolean("logging.debug", false)) {
-                    main.getLogger().severe("Failed to get config value from database: " + e.getMessage());
-                }
-                return def;
+                throw new IllegalStateException("Failed to get database value for " + uuid, e);
             }
         } else {
             FileConfiguration userConfig = userConfigs.get(uuid);

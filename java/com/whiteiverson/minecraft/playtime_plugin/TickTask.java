@@ -17,14 +17,6 @@ public class TickTask implements Runnable {
      */
     @Override
     public void run() {
-        try {
-            Main.getInstance().getPlayTimeHandler().processPlayers();
-        } catch (Exception e) {
-            // Log any exceptions that occur during player processing
-        	if (main.getConfig().getBoolean("logging.debug", false)) {
-	            Main.getInstance().getLogger().severe("An error occurred while processing players: " + e.getMessage());
-	            e.printStackTrace();
-        	}
-        }
+        main.getPlayTimeHandler().processPlayers();
     }
 }

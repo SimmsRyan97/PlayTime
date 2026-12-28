@@ -34,7 +34,9 @@ logging:
 
 # Database configuration
 database:
-  enabled: false # Enable/disable the use of a database for data storage
+  enabled: false # Enable database storage; restart the server after changing database settings.
+                 # If connection fails at startup, flat files are used for that session.
+                 # Database and flat-file data are separate; existing data is not imported.
 
   # Type of database being used (MySQL, SQLite, etc.)
   type: "MySQL"  # Options: "MySQL", "SQLite"

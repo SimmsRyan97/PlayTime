@@ -36,8 +36,23 @@ PlayTime is designed for Minecraft servers, allowing users to effortlessly track
 
 ### 🗄️ Database Support
 
-- **MySQL**: Download MySQL driver: [mysql-connector-j-8.0.33.jar](https://repo1.maven.org/maven2/com/mysql/mysql-connector-j/8.0.33/mysql-connector-j-8.0.33.jar) and place in your plugins folder.
-- **SQLite**: Download SQLite driver: [sqlite-jdbc-3.42.0.0.jar](https://repo1.maven.org/maven2/org/xerial/sqlite-jdbc/3.42.0.0/sqlite-jdbc-3.42.0.0.jar) and place in your plugins folder.
+Flat-file storage is the default. To use a database, set `database.enabled: true` and
+select `MySQL` or `SQLite` in `plugins/PlayTime/config.yml`. Configure the MySQL
+credentials and database name, or the SQLite file name, then restart the server.
+The plugin includes both JDBC drivers; no separate downloads or server JVM flags
+are required.
+
+Database and flat-file records are separate and are not automatically migrated.
+Back up and transfer existing data yourself before switching. If the database
+cannot connect at startup, PlayTime logs the error and uses flat files for that
+session without changing the saved configuration. Changes made to one store are
+not copied to the other.
+
+The plugin targets Java 11 bytecode and Minecraft 1.18.2 or newer. Paper
+1.18.2 requires Java 17, while Paper 26.1 and later require Java 25.
+On Java 25, SQLite may emit a JVM native-access warning; adding
+`--enable-native-access=ALL-UNNAMED` to the server's JVM arguments suppresses
+that warning.
 
 ## Bug Reporting and Suggestions
 
